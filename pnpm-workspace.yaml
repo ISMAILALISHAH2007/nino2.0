@@ -1,0 +1,6 @@
+allowBuilds:
+  esbuild: true
+  sharp: true
+minimumReleaseAgeExclude:
+  - '@ai-sdk/openai@3.0.74'
+  - '@ai-sdk/groq@3.0.42'
