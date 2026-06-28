@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Mic, MicOff } from 'lucide-react'
 
 interface VoiceInputProps {
-  onTranscript: (text: string) => void
+  onTranscript: (text: string, isFinal?: boolean) => void
   isListening: boolean
   setIsListening: (listening: boolean) => void
 }
@@ -28,7 +28,7 @@ export function VoiceInput({ onTranscript, isListening, setIsListening }: VoiceI
     }
 
     const recognition = new SpeechRecognition()
-    recognition.continuous = true
+    recognition.continuous = false
     recognition.interimResults = true
     recognition.lang = 'en-US'
 
@@ -50,7 +50,10 @@ export function VoiceInput({ onTranscript, isListening, setIsListening }: VoiceI
       }
       
       if (finalStr) {
-        onTranscriptRef.current(finalStr)
+        onTranscriptRef.current(finalStr, true)
+        try {
+          recognition.stop()
+        } catch (err) {}
       }
       setInterimTranscript(interimStr)
     }
@@ -92,21 +95,22 @@ export function VoiceInput({ onTranscript, isListening, setIsListening }: VoiceI
   }
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center">
       <button
         type="button"
         onClick={toggleVoiceInput}
-        className={`w-9 h-9 rounded-xl flex items-center justify-center transition-all ${
-          isListening 
-            ? 'bg-red-500 hover:bg-red-600 text-white animate-pulse shadow-md shadow-red-500/20' 
-            : 'bg-slate-100 hover:bg-slate-200 dark:bg-zinc-850 dark:hover:bg-zinc-750 text-slate-600 dark:text-zinc-300 border border-slate-200 dark:border-zinc-800'
+        aria-label={isListening ? 'Stop voice input' : 'Start voice input'}
+        className={`min-w-[36px] min-h-[36px] w-9 h-9 rounded-full flex items-center justify-center transition-all cursor-pointer focus:outline-none active:scale-95 ${
+          isListening
+            ? 'bg-red-500 hover:bg-red-600 text-white animate-pulse shadow-md shadow-red-500/20 border border-red-500'
+            : 'bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800/40 dark:hover:bg-zinc-700/60 text-slate-600 dark:text-zinc-300 border border-slate-200/50 dark:border-white/5 bg-white/40'
         }`}
         title={isListening ? 'Stop listening' : 'Start voice input'}
       >
         {isListening ? <MicOff size={16} /> : <Mic size={16} />}
       </button>
       {interimTranscript && (
-        <span className="text-xs text-violet-500 dark:text-violet-400 font-medium italic animate-pulse max-w-[150px] truncate">
+        <span className="ml-2 text-xs text-violet-500 dark:text-violet-400 font-medium italic animate-pulse max-w-[150px] truncate">
           {interimTranscript}...
         </span>
       )}

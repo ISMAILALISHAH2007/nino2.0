@@ -23,6 +23,12 @@
   mix-blend-mode: multiply;
   pointer-events: none;
   transition: all 1s ease-in-out;
+  /* Promote to its own GPU layer so animated transforms don't force the
+     browser to repaint the heavy backdrop-filter on the parent glass card
+     every frame — that was the cause of the black-flicker on scroll. */
+  will-change: transform;
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
 }
 
 .dark .liquid-orb {
@@ -245,7 +251,7 @@
 
 /* Artifacts Workspace Split Layout */
 .artifact-workspace {
-  position: absolute;
+  position: fixed;
   top: 0;
   right: 0;
   bottom: 0;
@@ -258,15 +264,16 @@
   border-left: 1px solid rgba(0, 0, 0, 0.08);
   box-shadow: -10px 0 40px rgba(0, 0, 0, 0.05);
   transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
-  transform: translateX(100%);
-  opacity: 0;
-  pointer-events: none;
-}
-
-.artifact-workspace.active {
-  transform: translateX(0);
   opacity: 1;
   pointer-events: auto;
+  overflow: hidden;
+}
+
+@media (min-width: 1024px) {
+  .artifact-workspace {
+    position: absolute;
+    /* On desktop we leave translate-X handling to the inline `lg:translate-x-*` classes */
+  }
 }
 
 .dark .artifact-workspace {
@@ -328,12 +335,13 @@
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  padding: 3rem 2rem;
   background: rgba(255, 255, 255, 0.7);
   backdrop-filter: blur(45px) saturate(200%);
   -webkit-backdrop-filter: blur(45px) saturate(200%);
   transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
   animation: voiceOverlayFadeIn 0.3s ease-out forwards;
+  /* Padding is controlled via Tailwind classes on the element for responsive sizing */
+  padding: 0;
 }
 
 .dark .voice-live-overlay {
@@ -501,6 +509,30 @@
   transform: translateY(-1px);
 }
 
+/* Horizontal scroll-snap with right-edge fade hint (iOS-style) */
+.suggestion-chip-row {
+  scroll-snap-type: x mandatory;
+  scroll-padding-left: 0;
+  -webkit-overflow-scrolling: touch;
+  /* Edge-fade mask: opaque on the left, transparent on the right */
+  -webkit-mask-image: linear-gradient(
+    to right,
+    black 0%,
+    black 85%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    black 0%,
+    black 85%,
+    transparent 100%
+  );
+}
+
+.suggestion-chip-row > .suggestion-chip {
+  scroll-snap-align: start;
+}
+
 /* 2D Memory Canvas Styling */
 .memory-canvas-container {
   position: relative;
@@ -609,8 +641,8 @@
 /* Floating scroll down button */
 .floating-scroll-btn {
   position: absolute;
-  bottom: 110px;
-  right: 24px;
+  bottom: calc(110px + env(safe-area-inset-bottom, 0px));
+  right: 16px;
   z-index: 30;
   width: 36px;
   height: 36px;
@@ -629,6 +661,13 @@
   opacity: 0;
   transform: translateY(10px) scale(0.9);
   animation: floatBtnIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (min-width: 1024px) {
+  .floating-scroll-btn {
+    bottom: 110px;
+    right: 24px;
+  }
 }
 .dark .floating-scroll-btn {
   background: rgba(30, 30, 40, 0.75);
@@ -681,5 +720,593 @@
 
 .animate-error-pulse {
   animation: error-border-pulse 2s infinite ease-in-out;
+}
+
+/* Scrollbar None Utility */
+.scrollbar-none {
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* IE and Edge */
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none; /* Chrome, Safari and Opera */
+}
+
+/* ==========================================
+   iOS 27 Liquid Glass v2 — Backdrop Themes
+   ========================================== */
+
+/* Three palette sets, applied via [data-backdrop="aurora"] on the root. */
+[data-backdrop='vibrancy'] .liquid-orb.vibrancy-1,
+.liquid-orb.vibrancy-1 {
+  background: radial-gradient(circle, rgba(109, 40, 217, 0.45) 0%, rgba(79, 70, 229, 0.4) 100%);
+}
+[data-backdrop='vibrancy'] .liquid-orb.vibrancy-2,
+.liquid-orb.vibrancy-2 {
+  background: radial-gradient(circle, rgba(244, 63, 94, 0.4) 0%, rgba(219, 39, 119, 0.35) 100%);
+}
+[data-backdrop='vibrancy'] .liquid-orb.vibrancy-3,
+.liquid-orb.vibrancy-3 {
+  background: radial-gradient(circle, rgba(139, 92, 246, 0.35) 0%, rgba(99, 102, 241, 0.3) 100%);
+}
+
+[data-backdrop='aurora'] .liquid-orb.vibrancy-1 {
+  background: radial-gradient(circle, rgba(6, 182, 212, 0.5) 0%, rgba(20, 184, 166, 0.45) 100%);
+}
+[data-backdrop='aurora'] .liquid-orb.vibrancy-2 {
+  background: radial-gradient(circle, rgba(16, 185, 129, 0.45) 0%, rgba(5, 150, 105, 0.4) 100%);
+}
+[data-backdrop='aurora'] .liquid-orb.vibrancy-3 {
+  background: radial-gradient(circle, rgba(45, 212, 191, 0.4) 0%, rgba(34, 211, 238, 0.35) 100%);
+}
+
+[data-backdrop='noir'] .liquid-orb.vibrancy-1 {
+  background: radial-gradient(circle, rgba(30, 41, 95, 0.65) 0%, rgba(15, 23, 42, 0.6) 100%);
+}
+[data-backdrop='noir'] .liquid-orb.vibrancy-2 {
+  background: radial-gradient(circle, rgba(67, 56, 202, 0.55) 0%, rgba(49, 46, 129, 0.5) 100%);
+}
+[data-backdrop='noir'] .liquid-orb.vibrancy-3 {
+  background: radial-gradient(circle, rgba(88, 28, 135, 0.5) 0%, rgba(76, 29, 149, 0.45) 100%);
+}
+
+/* Backdrop base tint per theme (very subtle wash, doesn't fight content) */
+[data-backdrop='vibrancy'] .liquid-glass-bg {
+  background: linear-gradient(135deg, oklch(0.97 0.02 290) 0%, oklch(0.94 0.025 270) 100%);
+}
+[data-backdrop='aurora'] .liquid-glass-bg {
+  background: linear-gradient(135deg, oklch(0.97 0.015 180) 0%, oklch(0.94 0.02 160) 100%);
+}
+[data-backdrop='noir'] .liquid-glass-bg {
+  background: linear-gradient(135deg, oklch(0.96 0.012 250) 0%, oklch(0.92 0.018 245) 100%);
+}
+.dark[data-backdrop='vibrancy'] .liquid-glass-bg,
+.dark .liquid-glass-bg {
+  background: linear-gradient(135deg, oklch(0.08 0.02 290) 0%, oklch(0.04 0.015 270) 100%);
+}
+.dark[data-backdrop='aurora'] .liquid-glass-bg {
+  background: linear-gradient(135deg, oklch(0.08 0.015 180) 0%, oklch(0.04 0.012 170) 100%);
+}
+.dark[data-backdrop='noir'] .liquid-glass-bg {
+  background: linear-gradient(135deg, oklch(0.05 0.015 250) 0%, oklch(0.02 0.012 245) 100%);
+}
+
+/* ==========================================
+   Floating Glass Card (PRD 3.B — sidebar/panels with margin)
+   ========================================== */
+.floating-glass-card {
+  background: rgba(255, 255, 255, 0.55);
+  backdrop-filter: blur(40px) saturate(220%);
+  -webkit-backdrop-filter: blur(40px) saturate(220%);
+  /* Double-layer border: outer + inner highlight */
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  box-shadow:
+    0 16px 50px rgba(99, 102, 241, 0.06),
+    0 2px 6px rgba(0, 0, 0, 0.04),
+    inset 0 1px 1px rgba(255, 255, 255, 0.65);
+  border-radius: 24px;
+  /* Clip child elements that would otherwise render outside the rounded corners */
+  overflow: hidden;
+  isolation: isolate;
+  /* Contain the backdrop-filter's paint area — combined with the orb layer
+     promotion above, this stops the scroll-time black flicker on long chats. */
+  contain: paint;
+  transform: translateZ(0);
+}
+
+/* ==========================================
+   Messages scroll container background
+   ==========================================
+   Plain CSS instead of Tailwind dark: variant to avoid SSR/CSR hydration
+   mismatches (the dark class on <html> is set client-side). This solid-ish
+   tint sits behind the messages list so the heavy backdrop-filter on the
+   parent floating-glass-card can't blink black during scroll repaints. */
+.messages-scroll-bg {
+  background: rgba(255, 255, 255, 0.4);
+}
+
+:is(.dark) .messages-scroll-bg {
+  background: rgba(9, 9, 11, 0.4);
+}
+
+.dark .floating-glass-card {
+  background: rgba(15, 17, 26, 0.55);
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow:
+    0 16px 50px rgba(0, 0, 0, 0.45),
+    0 2px 6px rgba(0, 0, 0, 0.3),
+    inset 0 1px 1px rgba(255, 255, 255, 0.05);
+}
+
+/* ==========================================
+   Floating Input Capsule (Gemini-style)
+   ========================================== */
+.floating-input-capsule {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(40px) saturate(220%);
+  -webkit-backdrop-filter: blur(40px) saturate(220%);
+  border-radius: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  box-shadow:
+    0 8px 24px rgba(99, 102, 241, 0.06),
+    0 2px 4px rgba(0, 0, 0, 0.03),
+    inset 0 1px 1px rgba(255, 255, 255, 0.8);
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.floating-input-capsule:focus-within {
+  background: rgba(255, 255, 255, 0.98);
+  border-color: rgba(139, 92, 246, 0.5);
+  box-shadow:
+    0 0 0 4px rgba(139, 92, 246, 0.1),
+    0 12px 32px rgba(139, 92, 241, 0.12),
+    inset 0 1px 1px rgba(255, 255, 255, 0.9);
+}
+
+.dark .floating-input-capsule {
+  /* Fully opaque so messages behind don't bleed through on mobile.
+     Was rgba(20,22,30,0.65) which let gradients bleed in as a "black shadow". */
+  background: rgba(28, 30, 42, 0.96);
+  border-color: rgba(255, 255, 255, 0.10);
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.35),
+    inset 0 1px 1px rgba(255, 255, 255, 0.06);
+}
+
+.dark .floating-input-capsule:focus-within {
+  background: rgba(32, 34, 48, 0.98);
+  border-color: rgba(167, 139, 250, 0.5);
+  box-shadow:
+    0 0 0 4px rgba(167, 139, 250, 0.14),
+    0 10px 24px rgba(167, 139, 250, 0.15),
+    inset 0 1px 1px rgba(255, 255, 255, 0.08);
+}
+
+.floating-input-attach-thumb {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  object-fit: cover;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+.dark .floating-input-attach-thumb {
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+/* ==========================================
+   iOS-style Segmented Control
+   ========================================== */
+.ios-segmented {
+  display: inline-flex;
+  padding: 3px;
+  background: rgba(0, 0, 0, 0.04);
+  border-radius: 9999px;
+  border: 1px solid rgba(0, 0, 0, 0.04);
+  gap: 2px;
+  position: relative;
+}
+
+.dark .ios-segmented {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.04);
+}
+
+.ios-segmented-item {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(0, 0, 0, 0.55);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  white-space: nowrap;
+  min-height: 30px;
+}
+
+.dark .ios-segmented-item {
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.ios-segmented-item:hover:not(.active) {
+  color: rgba(0, 0, 0, 0.85);
+}
+.dark .ios-segmented-item:hover:not(.active) {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.ios-segmented-item.active {
+  background: rgba(255, 255, 255, 0.95);
+  color: #6d28d9;
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.1),
+    0 0 0 1px rgba(0, 0, 0, 0.04);
+}
+
+.dark .ios-segmented-item.active {
+  background: rgba(45, 47, 60, 0.95);
+  color: #c4b5fd;
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.4),
+    0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+
+/* ==========================================
+   Memory Glass Card (PRD 3.A — Interactive Memory Canvas)
+   ========================================== */
+.memory-glass-card {
+  background: rgba(255, 255, 255, 0.5);
+  backdrop-filter: blur(30px) saturate(180%);
+  -webkit-backdrop-filter: blur(30px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  box-shadow:
+    0 6px 24px rgba(99, 102, 241, 0.05),
+    inset 0 1px 1px rgba(255, 255, 255, 0.6);
+  border-radius: 20px;
+  padding: 14px 16px;
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.memory-glass-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(139, 92, 246, 0.4);
+  box-shadow:
+    0 12px 36px rgba(139, 92, 246, 0.1),
+    inset 0 1px 1px rgba(255, 255, 255, 0.7);
+}
+
+.dark .memory-glass-card {
+  background: rgba(22, 24, 35, 0.5);
+  border-color: rgba(255, 255, 255, 0.06);
+  box-shadow:
+    0 6px 24px rgba(0, 0, 0, 0.35),
+    inset 0 1px 1px rgba(255, 255, 255, 0.04);
+}
+
+.dark .memory-glass-card:hover {
+  border-color: rgba(167, 139, 250, 0.4);
+  box-shadow:
+    0 12px 36px rgba(167, 139, 250, 0.18),
+    inset 0 1px 1px rgba(255, 255, 255, 0.06);
+}
+
+/* ==========================================
+   Siri-style Waveform Bars (PRD 3.A)
+   ========================================== */
+.siri-wave-bar {
+  width: 4px;
+  height: 12px;
+  border-radius: 99px;
+  background: linear-gradient(180deg, #8b5cf6 0%, #4f46e5 100%);
+  transform-origin: center;
+  transition: height 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 0 8px rgba(139, 92, 246, 0.4);
+}
+
+.siri-wave-bar.listening {
+  animation: siriListeningBar 1.4s infinite ease-in-out;
+}
+
+.siri-wave-bar.speaking {
+  animation: siriSpeakingBar 0.55s infinite ease-in-out;
+}
+
+.siri-wave-bar.idle {
+  height: 6px !important;
+  opacity: 0.45;
+}
+
+@keyframes siriListeningBar {
+  0%, 100% { height: 14px; opacity: 0.7; }
+  50% { height: 28px; opacity: 1; }
+}
+
+@keyframes siriSpeakingBar {
+  0%, 100% { height: 8px; }
+  25% { height: 36px; }
+  50% { height: 16px; }
+  75% { height: 42px; }
+}
+
+/* ==========================================
+   Floating Sidebar (mobile drawer)
+   ========================================== */
+.floating-sidebar {
+  margin: 8px;
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  background: rgba(255, 255, 255, 0.6);
+  backdrop-filter: blur(40px) saturate(220%);
+  -webkit-backdrop-filter: blur(40px) saturate(220%);
+  box-shadow:
+    0 16px 50px rgba(99, 102, 241, 0.08),
+    inset 0 1px 1px rgba(255, 255, 255, 0.7);
+  overflow: hidden;
+}
+
+@media (min-width: 1024px) {
+  .floating-sidebar {
+    margin: 12px;
+  }
+}
+
+.dark .floating-sidebar {
+  background: rgba(15, 17, 26, 0.55);
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow:
+    0 16px 50px rgba(0, 0, 0, 0.45),
+    inset 0 1px 1px rgba(255, 255, 255, 0.05);
+}
+
+/* ==========================================
+   iOS Bottom Sheet (Settings modal mobile)
+   ========================================== */
+.ios-bottom-sheet {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 50;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(45px) saturate(220%);
+  -webkit-backdrop-filter: blur(45px) saturate(220%);
+  border-top-left-radius: 28px;
+  border-top-right-radius: 28px;
+  border-top: 1px solid rgba(255, 255, 255, 0.5);
+  box-shadow: 0 -20px 60px rgba(0, 0, 0, 0.18);
+  padding: 12px 20px calc(1.5rem + env(safe-area-inset-bottom)) 20px;
+  /* Leave at least 10vh of backdrop visible above so users see the grab area */
+  top: 10vh;
+  max-height: calc(100dvh - 10vh - env(safe-area-inset-bottom));
+  overflow-y: auto;
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+}
+
+.dark .ios-bottom-sheet {
+  background: rgba(15, 17, 26, 0.9);
+  border-top-color: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 -20px 60px rgba(0, 0, 0, 0.6);
+}
+
+.ios-bottom-sheet-grip {
+  width: 38px;
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(0, 0, 0, 0.15);
+  margin: 4px auto 14px;
+}
+.dark .ios-bottom-sheet-grip {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+/* ==========================================
+   Capsule buttons (sidebar + general)
+   ========================================== */
+.capsule-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 9999px;
+  padding: 10px 18px;
+  font-weight: 600;
+  font-size: 13px;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  white-space: nowrap;
+  min-height: 38px;
+}
+
+.capsule-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.capsule-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* ==========================================
+   Floating Hover Action Capsule (message bubble)
+   ========================================== */
+.message-action-capsule {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  box-shadow:
+    0 6px 20px rgba(0, 0, 0, 0.1),
+    inset 0 1px 1px rgba(255, 255, 255, 0.7);
+  opacity: 0;
+  transform: translateY(4px) scale(0.95);
+  pointer-events: none;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dark .message-action-capsule {
+  background: rgba(30, 32, 45, 0.85);
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow:
+    0 6px 20px rgba(0, 0, 0, 0.5),
+    inset 0 1px 1px rgba(255, 255, 255, 0.05);
+}
+
+.group:hover .message-action-capsule,
+.group:focus-within .message-action-capsule {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+/* Touch-only devices: hide the floating capsule — inline action row is used instead */
+@media (hover: none) {
+  .message-action-capsule {
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+}
+
+/* ==========================================
+   Centralized Toast System (PRD: notification refactor)
+   ========================================== */
+
+/* Slide in from the right with a small spring — matches the iOS 27
+   Liquid Glass "drop from header" feel for transient notifications. */
+@keyframes toast-slide-in {
+  from { transform: translateX(120%); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+/* Slide back out to the right while collapsing the slot so the stack
+   reflows smoothly. We animate max-height/padding so siblings slide up. */
+@keyframes toast-slide-out {
+  from { transform: translateX(0); opacity: 1; max-height: 200px; margin-bottom: 8px; }
+  to { transform: translateX(120%); opacity: 0; max-height: 0; margin-bottom: 0; padding-top: 0; padding-bottom: 0; }
+}
+
+.animate-toast-in {
+  animation: toast-slide-in 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.animate-toast-out {
+  animation: toast-slide-out 0.25s ease-in both;
+  pointer-events: none;
+}
+
+/* ==========================================
+   Mobile Gesture Animations (PRD Mobile Polish)
+   ========================================== */
+
+/* Slide a row off-screen to the left, then collapse its slot so the
+   list reflows. Used by SwipeableSessionRow after the user commits a
+   swipe-to-delete past the 200px threshold. */
+@keyframes row-slide-out-left {
+  from { transform: translateX(0); opacity: 1; max-height: 80px; }
+  to { transform: translateX(-110%); opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; margin: 0; }
+}
+
+.animate-row-exit {
+  animation: row-slide-out-left 0.25s ease-in both;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+/* Pull-to-refresh spinner — a constant-rate rotation so it reads as
+   "loading" rather than the indeterminate spring used elsewhere. */
+@keyframes ptr-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.animate-ptr-spin {
+  animation: ptr-spin 0.8s linear infinite;
+}
+
+/* ==========================================
+   TTS Progress + Highlight (Voice Output Upgrade)
+   ========================================== */
+
+/* Thin gradient bar pinned to the bottom of an assistant bubble while
+   its audio is playing. Lives outside any theme variant so the look is
+   identical in light + dark mode without hydration mismatches. */
+.tts-progress-bar {
+  position: relative;
+  width: 100%;
+  height: 2px;
+  background: rgba(139, 92, 246, 0.12);
+  border-radius: 2px;
+  overflow: hidden;
+  margin-top: 6px;
+}
+.tts-progress-bar-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 100%;
+  background: linear-gradient(90deg, #8b5cf6, #6366f1);
+  transition: width 0.15s ease-out;
+  border-radius: 2px;
+}
+@keyframes tts-pulse {
+  0%, 100% { opacity: 0.85; }
+  50% { opacity: 1; }
+}
+.tts-active-bubble { animation: tts-pulse 2s ease-in-out infinite; }
+
+/* ==========================================
+   Custom user-uploaded backdrop
+   ==========================================
+   When [data-backdrop='custom'] is on the root, .liquid-glass-bg swaps
+   from the preset gradient to the user-uploaded image via the
+   --custom-backdrop-url CSS variable set by useTheme(). The orbs are
+   dimmed but still float so the page doesn't feel dead — they just
+   recede behind the user's photo. */
+[data-backdrop='custom'] .liquid-glass-bg {
+  background-image: var(--custom-backdrop-url, none);
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+}
+
+[data-backdrop='custom'] .liquid-orb {
+  opacity: 0.18;
+}
+
+[data-backdrop='custom'] .liquid-orb.orb-1 { opacity: 0.08; }
+[data-backdrop='custom'] .liquid-orb.orb-2 { opacity: 0.12; }
+[data-backdrop='custom'] .liquid-orb.orb-3 { opacity: 0.06; }
+
+/* Dark/light mode tint to keep text legible on any photo. */
+[data-backdrop='custom'].dark .liquid-glass-bg {
+  background-blend-mode: overlay;
+  background-color: rgba(0, 0, 0, 0.5);
+}
+[data-backdrop='custom']:not(.dark) .liquid-glass-bg {
+  background-blend-mode: overlay;
+  background-color: rgba(255, 255, 255, 0.15);
+}
+
+/* ==========================================
+   Offline Banner (Smart Caching)
+   ==========================================
+   Slides the offline indicator down from the top with a small spring,
+   the inverse of the toast slide-in. Plain CSS so SSR markup is
+   identical to client render — no hydration mismatches. */
+@keyframes slide-down-in {
+  from { transform: translate(-50%, -160%); opacity: 0; }
+  to   { transform: translate(-50%, 0);     opacity: 1; }
+}
+.animate-slide-down {
+  animation: slide-down-in 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 

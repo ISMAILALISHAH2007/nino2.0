@@ -11,7 +11,14 @@ export const metadata = {
 
 export default async function SignInPage() {
   const { auth } = await import('@/lib/auth')
-  const session = await auth.api.getSession({ headers: await headers() })
+  // Same try/catch as app/page.tsx — Better Auth throws when there's no
+  // session; treat as unauthenticated rather than 500'ing the page.
+  let session: any = null
+  try {
+    session = await auth.api.getSession({ headers: await headers() })
+  } catch {
+    session = null
+  }
   if (session?.user) {
     redirect('/')
   }

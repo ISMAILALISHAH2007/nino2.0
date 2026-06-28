@@ -48,7 +48,9 @@ export async function addMessage(
   sessionId: string,
   role: 'user' | 'assistant',
   content: string,
-  sentiment?: string
+  sentiment?: string,
+  image?: string,
+  attachment?: { url: string; name: string; mimeType: string; size: number }
 ) {
   const userId = await getUserId()
   const messageId = nanoid()
@@ -60,6 +62,7 @@ export async function addMessage(
     role,
     content,
     sentiment: sentiment || null,
+    image: image || null,
   })
   
   // Update session timestamp
@@ -79,18 +82,32 @@ export async function getUserMemories() {
     .orderBy(desc(memory.importance))
 }
 
-export async function updateMemory(key: string, value: string, importance: number = 1) {
+export async function updateMemory(
+  key: string,
+  value: string,
+  importance: number = 1,
+  category?: string
+) {
   const userId = await getUserId()
+  // Whitelist categories — never accept arbitrary strings server-side.
+  const validCategory = category && ['preference', 'fact', 'context', 'goal'].includes(category)
+    ? category
+    : undefined
   const existingMemory = await db
     .select()
     .from(memory)
     .where(and(eq(memory.userId, userId), eq(memory.key, key)))
     .limit(1)
-  
+
   if (existingMemory.length > 0) {
     await db
       .update(memory)
-      .set({ value, importance, updatedAt: new Date() })
+      .set({
+        value,
+        importance,
+        ...(validCategory ? { category: validCategory } : {}),
+        updatedAt: new Date(),
+      })
       .where(eq(memory.id, existingMemory[0].id))
   } else {
     const memoryId = nanoid()
@@ -100,6 +117,7 @@ export async function updateMemory(key: string, value: string, importance: numbe
       key,
       value,
       importance,
+      category: validCategory ?? 'fact',
     })
   }
 }

@@ -10,8 +10,16 @@ export const metadata = {
 
 export default async function Home() {
   const { auth } = await import('@/lib/auth')
-  const session = await auth.api.getSession({ headers: await headers() })
-  
+  // Better Auth can throw `Failed to get session` (500) instead of returning
+  // null when the cookie is missing/invalid. Treat any throw as "not signed
+  // in" and redirect cleanly to /sign-in so the app loads normally.
+  let session: any = null
+  try {
+    session = await auth.api.getSession({ headers: await headers() })
+  } catch {
+    session = null
+  }
+
   if (!session?.user) {
     redirect('/sign-in')
   }
