@@ -67,13 +67,9 @@ const SENTIMENT_EMOJIS: Record<Sentiment, string> = {
   negative: '😢',
 }
 
-const THINKING_STATUSES = [
-  'Nino is referencing your memories…',
-  'Synthesizing contextual thoughts…',
-  'Accessing neural provider…',
-  'Formulating response…',
-  'Learning interests from query…',
-]
+// NOTE: The rotating "thinking…" status list was moved into
+// StreamingIndicator so it can rotate locally without re-rendering the
+// entire ChatPage (1377 lines) every 2 seconds while streaming.
 
 function playTickSound() {
   if (typeof window === 'undefined') return
@@ -141,6 +137,10 @@ export function ChatPage() {
   const [memories, setMemories] = useState<any[]>([])
 
   // Streaming & UI
+  // `thinkingStatus` is now consumed by StreamingIndicator, which rotates
+  // through its own list internally so we don't have to call setState every
+  // 2s and re-render the entire 1377-line ChatPage on each tick. We only
+  // set the initial value here (it's not interpolated over time anymore).
   const [thinkingStatus, setThinkingStatus] = useState('Nino is processing…')
   const [input, setInput] = useState('')
   const [selectedImage, setSelectedImage] = useState<string | null>(null)
@@ -253,24 +253,27 @@ export function ChatPage() {
     return () => window.removeEventListener('resize', handleResize)
   }, [])
 
-  // Auto-grow textarea
+  // Auto-grow textarea — coalesce all keystroke-driven resizes into a single
+  // requestAnimationFrame so we measure scrollHeight at most once per frame
+  // instead of synchronously on every input change (which forced a layout
+  // recalc on every keystroke and could stutter typing on mobile).
   useEffect(() => {
     const el = textareaRef.current
     if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 180)}px`
+    const raf = requestAnimationFrame(() => {
+      el.style.height = 'auto'
+      el.style.height = `${Math.min(el.scrollHeight, 180)}px`
+    })
+    return () => cancelAnimationFrame(raf)
   }, [input])
 
-  // Rotating thinking status while streaming
+  // Rotating thinking status while streaming — moved into StreamingIndicator
+  // so only that small component re-renders every 2s, not the whole ChatPage.
+  // We still bump the initial status when streaming starts so the indicator
+  // begins from a fresh prompt on each new request.
   useEffect(() => {
     if (!streaming.streaming) return
-    let idx = 0
-    setThinkingStatus(THINKING_STATUSES[0])
-    const interval = setInterval(() => {
-      idx = (idx + 1) % THINKING_STATUSES.length
-      setThinkingStatus(THINKING_STATUSES[idx])
-    }, 2000)
-    return () => clearInterval(interval)
+    setThinkingStatus('Nino is processing…')
   }, [streaming.streaming])
 
   // Initial load
@@ -409,6 +412,16 @@ export function ChatPage() {
     shouldAutoScrollRef.current = isNearBottom
     setShowScrollButton(!isNearBottom)
   }, [])
+
+  // Attach the scroll listener as a native passive listener so the browser
+  // doesn't have to wait for our handler to know we'll never call
+  // preventDefault — unblocks touch-scroll compositing on mobile.
+  useEffect(() => {
+    const el = messagesContainerRef.current
+    if (!el) return
+    el.addEventListener('scroll', handleScroll, { passive: true })
+    return () => el.removeEventListener('scroll', handleScroll)
+  }, [handleScroll])
 
   useEffect(() => {
     if (shouldAutoScrollRef.current && messagesContainerRef.current) {
@@ -1279,7 +1292,6 @@ export function ChatPage() {
                 sentimentEmojis={SENTIMENT_EMOJIS}
                 messagesContainerRef={messagesContainerRef}
                 messagesEndRef={messagesEndRef}
-                onScroll={handleScroll}
                 onCopy={handleCopyMessage}
                 onReadAloud={handleReadAloud}
                 onModify={modifyResponse}

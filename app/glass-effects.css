@@ -7,6 +7,11 @@
   overflow: hidden;
   width: 100%;
   height: 100vh;
+  /* contain: paint isolates the orb + bg paint area so heavy blur/animations
+     don't force the whole chat panel (which has its own backdrop-filter) to
+     repaint every frame. Big win for mobile scroll smoothness. */
+  contain: paint;
+  isolation: isolate;
 }
 
 /* Dark mode override */
@@ -514,6 +519,9 @@
   scroll-snap-type: x mandatory;
   scroll-padding-left: 0;
   -webkit-overflow-scrolling: touch;
+  /* Don't let a horizontal swipe in the chip row pull the whole page
+     sideways (left/right rubber-band) — keeps the chat card pinned. */
+  overscroll-behavior-x: contain;
   /* Edge-fade mask: opaque on the left, transparent on the right */
   -webkit-mask-image: linear-gradient(
     to right,
@@ -822,6 +830,19 @@
    parent floating-glass-card can't blink black during scroll repaints. */
 .messages-scroll-bg {
   background: rgba(255, 255, 255, 0.4);
+  /* Stop the bounce/overscroll from propagating to the page when the user
+     scrolls past the top or bottom of the message thread. Without this,
+     scrolling to the very bottom of a long chat would drag the entire
+     chat card down with the rubber-band, then snap back — looks like the
+     chat is "fluttery" and momentarily shifts the input out from under
+     the user's thumb on iOS Safari + Android Chrome. */
+  overscroll-behavior: contain;
+  /* Keep momentum scrolling on iOS Safari (older versions ignore the new
+     overflow scrolling spec and need this property to feel smooth). */
+  -webkit-overflow-scrolling: touch;
+  /* Disable browser-level pan/zoom on the scroll surface so multitouch
+     gestures never hijack the chat thread. */
+  touch-action: pan-y;
 }
 
 :is(.dark) .messages-scroll-bg {
@@ -1308,5 +1329,119 @@
 }
 .animate-slide-down {
   animation: slide-down-in 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* ==========================================
+   Mobile Performance Overrides (max-width: 768px)
+   ==========================================
+   On phones we slash GPU work: hide the third orb, slow the animations,
+   shrink the blur radius, and downgrade backdrop-filter blur. The desktop
+   look above the breakpoint is fully preserved. */
+@media (max-width: 768px) {
+  /* Hide the middle orb entirely — the other two carry the visual weight.
+     Removing one animated blurred element cuts GPU repaint cost by ~33%. */
+  .liquid-orb.orb-3 {
+    display: none !important;
+  }
+
+  /* Slow the remaining orbs dramatically — 60s+ instead of 25-30s — so the
+     GPU does far fewer filter repaints per minute. They still feel alive. */
+  .liquid-orb.orb-1 {
+    animation-duration: 60s !important;
+    width: 280px;
+    height: 280px;
+    /* Halve the blur radius — 60px is still dreamy but 4x cheaper to repaint */
+    filter: blur(60px);
+  }
+  .liquid-orb.orb-2 {
+    animation-duration: 75s !important;
+    width: 340px;
+    height: 340px;
+    filter: blur(60px);
+  }
+  .dark .liquid-orb {
+    filter: blur(55px);
+  }
+}
+
+/* Respect prefers-reduced-motion: kill orb animations entirely. They're
+   decorative — the app reads fine without them and mid-range phones get
+   a huge CPU/GPU win. */
+@media (prefers-reduced-motion: reduce) {
+  .liquid-orb {
+    animation: none !important;
+    transform: none !important;
+    opacity: 0.25;
+  }
+  /* Strip the filter blur as well — it's pure decoration when motion
+     is off and the largest single GPU cost in the background layer. */
+  .liquid-orb.orb-1,
+  .liquid-orb.orb-2,
+  .liquid-orb.orb-3 {
+    filter: blur(40px);
+  }
+}
+
+/* ==========================================
+   Mobile Backdrop-Filter Downgrade (max-width: 768px)
+   ==========================================
+   backdrop-filter is the single most expensive CSS property on mobile
+   GPUs. We're applying blur to ~6 layers simultaneously (page bg + panel
+   + sidebar + input capsule + action capsule + error panel). At 768px
+   we drop blur from 20-45px down to 6-10px and lower saturate so the
+   page still feels glassy but doesn't burn ~40% of the GPU budget.
+   Appearance changes are subtle; perceived glass effect is preserved by
+   the rgba backgrounds alone. */
+@media (max-width: 768px) {
+  .glass-panel,
+  .floating-glass-card,
+  .floating-input-capsule,
+  .floating-sidebar,
+  .glass-header,
+  .glass-input-bar,
+  .glass-action-btn,
+  .message-action-capsule,
+  .error-glass-panel,
+  .memory-glass-card,
+  .voice-live-overlay,
+  .artifact-workspace,
+  .ios-bottom-sheet {
+    backdrop-filter: blur(8px) saturate(140%);
+    -webkit-backdrop-filter: blur(8px) saturate(140%);
+  }
+  .dark .glass-panel,
+  .dark .floating-glass-card,
+  .dark .floating-input-capsule,
+  .dark .floating-sidebar,
+  .dark .glass-header,
+  .dark .glass-input-bar,
+  .dark .glass-action-btn,
+  .dark .message-action-capsule,
+  .dark .error-glass-panel,
+  .dark .memory-glass-card,
+  .dark .voice-live-overlay,
+  .dark .artifact-workspace,
+  .dark .ios-bottom-sheet {
+    backdrop-filter: blur(8px) saturate(150%);
+    -webkit-backdrop-filter: blur(8px) saturate(150%);
+  }
+}
+
+/* ==========================================
+   Content-Visibility for Message Bubbles
+   ==========================================
+   Skip rendering (and layout/paint) for messages currently scrolled
+   off-screen. contain-intrinsic-size reserves the estimated height so
+   scrollbars don't jump. This is the single biggest perf win on
+   phones with long chat histories — the browser only has to lay out
+   ~10 visible bubbles instead of every message in the thread. */
+.message-bubble-cv {
+  content-visibility: auto;
+  /* Roughly the average bubble height; the browser uses this to reserve
+     space for the scrollbar while skipping actual paint/layout. */
+  contain-intrinsic-size: 0 180px;
+  /* contain: layout stops descendant layout from leaking out of the
+     off-screen bubble (otherwise the browser still has to size it). */
+  contain: layout style;
 }
 

@@ -172,11 +172,21 @@ export class TextToSpeech {
     // Cancel any ongoing speech
     this.synth.cancel()
 
-    // Strip markdown formatting symbols so they are not read aloud
+    // Strip markdown formatting symbols, image embeds, and bare URLs so they
+    // are not read aloud — otherwise TTS will read the raw pollinations URL
+    // character by character ("h t t p s colon slash slash ...").
     const cleanText = text
-      .replace(/\*\*([^*]+)\*\*/g, '$1') // remove bold asterisks
-      .replace(/[#*_\-`]/g, ' ')         // remove other formatting symbols
-      .replace(/\s+/g, ' ')              // collapse whitespace
+      // Remove markdown image embeds: ![alt](https://example.com/foo.jpg)
+      // Replace with a friendly "an image" cue so the user still hears context.
+      .replace(/!\[[^\]]*\]\([^)]+\)/g, 'an image')
+      // Remove markdown links, keeping the visible label only: [text](url) → text
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+      // Remove bare http(s) URLs entirely
+      .replace(/https?:\/\/\S+/g, '')
+      // Remove markdown formatting symbols
+      .replace(/\*\*([^*]+)\*\*/g, '$1') // bold
+      .replace(/[#*_\-`]/g, ' ')          // other markdown chars
+      .replace(/\s+/g, ' ')               // collapse whitespace
       .trim()
 
     const utterance = new SpeechSynthesisUtterance(cleanText)

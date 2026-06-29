@@ -153,20 +153,46 @@ export function generateImageUrl(prompt: string, opts?: { width?: number; height
  */
 export function looksLikeImageRequest(text: string): boolean {
   const t = text.toLowerCase().trim()
+  // Strip a leading keyword only when it's preceded by `/` (a slash command
+  // like `/image cat`). We do NOT strip bare verbs from the front of the
+  // input — that would destroy natural phrases like `draw a cat` by leaving
+  // `a cat`, which then matches nothing.
+  const stripped = t.replace(/^\/(image|draw|paint|generate|img)\s+/i, '').trim()
+  const text2 = stripped
   const actionVerbs =
-    '(generate|draw|paint|create|sketch|illustrate|render|make\\s+me|make\\s+a|make\\s+an)'
+    '(generate|draw|paint|create|sketch|illustrate|render|design|show\\s+me|make\\s+me|make\\s+a|make\\s+an)'
   const targets =
-    '(image|picture|drawing|sketch|illustration|artwork|painting|portrait|photo|photograph|poster|logo)'
+    '(image|picture|drawing|sketch|illustration|artwork|painting|portrait|photo|photograph|poster|logo|wallpaper|avatar|banner|icon)'
+  // Verb + explicit target noun: "draw a picture", "generate an image of X".
   const re1 = new RegExp(`^${actionVerbs}\\s+(an?\\s+)?${targets}\\b`, 'i')
   const re2 = new RegExp(`^${actionVerbs}\\s+(an?\\s+)?${targets}\\s+of\\b`, 'i')
-  // Short imperative "draw a cat" / "paint a mountain" — no verb following.
-  // Limit to ≤10 words to avoid grabbing prose.
-  const re3 = new RegExp(`^(draw|paint|sketch|illustrate|render)\\s+(an?\\s+)?[a-z0-9_-]`, 'i')
-  if (!(re1.test(t) || re2.test(t))) {
-    if (re3.test(t) && t.split(/\s+/).length <= 10) return true
-    return false
-  }
-  return true
+  // Verb + bare noun (no "image" required) for short imperatives:
+  // "draw a cat", "paint a mountain", "create a sunset". We anchor on
+  // the verb, cap length at 6 words after the verb, and reject phrases
+  // containing prose tokens like "your"/"the"/"to"/"for"/"me"/"of" so
+  // we don't match "draw your attention to this" or "create a function
+  // in javascript". Word boundaries are required to avoid partials like
+  // "functionality" matching "function".
+  const re3 = new RegExp(
+    `^(draw|paint|create|render|sketch|illustrate|generate|design)\\s+` +
+    `(an?\\s+)?` +
+    `([a-z][a-z0-9-]{0,30}\\s+){0,5}` +
+    `[a-z][a-z0-9-]{0,30}$`,
+    'i'
+  )
+  // Additional guard: reject re3 matches that contain prose tokens
+  // anywhere in the noun phrase.
+  const re3Bad = /\b(your|my|our|the|to|for|with|about|from|into|on|in|at|by|of|me|us|them|him|her|it|that|this|these|those|please|can|could|would|should|will|won't|can't|don't)\b/i
+  // Bare "image of X" / "picture of X" with no verb at all.
+  const re4 = new RegExp(`^${targets}\\s+of\\b`, 'i')
+  // Slash-command remainder: `/image cat` → `cat`, `/draw mountain` → `mountain`.
+  // We treat a short noun phrase as an image prompt only when the original
+  // input started with `/` (i.e. it WAS an explicit slash command).
+  const slashCommandNoun = t.startsWith('/') && /^[a-z][a-z0-9 ,.'-]{0,80}$/i.test(text2)
+  if (re1.test(text2) || re2.test(text2) || re4.test(text2)) return true
+  if (re3.test(text2) && !re3Bad.test(text2)) return true
+  if (slashCommandNoun && !re3Bad.test(text2)) return true
+  return false
 }
 
 // ─── Personas ──────────────────────────────────────────────────────────────

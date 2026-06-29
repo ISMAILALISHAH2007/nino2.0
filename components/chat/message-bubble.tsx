@@ -82,6 +82,17 @@ export function MessageBubble({
     typeof msg.content === 'string' &&
     msg.content.startsWith('_Generating')
 
+  // Pull any markdown image embeds out of the message body so we can render
+  // them as proper <img> elements via JSX (with the download / open-in-new-tab
+  // action bar). Stripping the embed source from the textContent also prevents
+  // the raw `![alt](url)` from flashing as text alongside the rendered image.
+  //
+  // Note: this runs on EVERY message — both user and assistant — so a user
+  // bubble like "here's the link ![sunset](https://…)" still gets a clean
+  // image preview instead of the raw markdown source.
+  const embeddedImages = extractAllImages(msg.content)
+  const textContent = stripMarkdownImageEmbeds(msg.content)
+
   const isThisPlaying = playingMessageId === msg.id
 
   // Render nothing for the inline image-gen placeholder — the messages list
@@ -133,12 +144,28 @@ export function MessageBubble({
           )
         )}
         {msg.role === 'user' ? (
-          <p className="text-sm leading-relaxed break-words whitespace-pre-wrap overflow-wrap-anywhere">
-            {msg.content}
-          </p>
+          <div className="space-y-2">
+            {embeddedImages.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {embeddedImages.map((img, i) => (
+                  <EmbeddedMarkdownImage key={`emb-${i}`} alt={img.alt} url={img.url} />
+                ))}
+              </div>
+            )}
+            <p className="text-sm leading-relaxed break-words whitespace-pre-wrap overflow-wrap-anywhere">
+              {textContent}
+            </p>
+          </div>
         ) : (
           <div className="text-sm space-y-1 min-w-0">
-            {formatMessageContent(msg.content, onPreviewArtifact)}
+            {embeddedImages.length > 0 && (
+              <div className="flex flex-wrap gap-2 mb-2">
+                {embeddedImages.map((img, i) => (
+                  <EmbeddedMarkdownImage key={`emb-${i}`} alt={img.alt} url={img.url} />
+                ))}
+              </div>
+            )}
+            {formatMessageContent(textContent, onPreviewArtifact)}
 
             {isError && (
               <button
@@ -545,6 +572,160 @@ function formatMessageContent(
       )
     })
   })
+}
+
+/**
+ * Strips markdown image embeds (complete AND incomplete) from the message
+ * text so the raw URL never appears in the chat bubble.
+ *
+ *   - Complete embeds (`![alt](url)`) are stripped because the corresponding
+ *     `<img>` is rendered by the new JSX block in MessageBubble, leaving the
+ *     raw `![alt](url)` would cause it to flash alongside the rendered image.
+ *   - Incomplete embeds (e.g. `![alt](https://image.pollinations.ai/prompt/abc`
+ *     with no closing paren yet) are stripped so the partial URL never appears
+ *     as a typing-indicator stream.
+ *   - Bare pollinations URLs (no `![...]()` wrapper) are also stripped so the
+ *     URL never renders as a long hyperlink.
+ *
+ * Note: only the markdown source is removed from the text — the images are
+ * rendered separately by the caller via {@link extractAllImages}.
+ */
+function stripMarkdownImageEmbeds(text: string): string {
+  if (!text) return text
+  return text
+    // Complete embeds: ![alt](url) — rendered by JSX, not text.
+    .replace(/!\[[^\]]*\]\([^)]+\)/g, '')
+    // Incomplete embeds still being streamed: ![alt](url-so-far with no `)`)
+    .replace(/!\[[^\]]*\]\(https?:\/\/\S*$/g, '')
+    // Bare pollinations URLs that the model sometimes emits without markdown
+    .replace(/https?:\/\/image\.pollinations\.ai\/\S*/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/**
+ * Extracts the FIRST complete markdown image embed from a message, returning
+ * the alt text and url. Returns null if the message contains no complete
+ * embed. Used to detect whether a message contains a renderable image.
+ */
+export function extractFirstImage(
+  content: string
+): { alt: string; url: string } | null {
+  if (!content) return null
+  const match = content.match(/!\[([^\]]*)\]\(([^)]+)\)/)
+  if (!match) return null
+  return { alt: match[1] || 'generated image', url: match[2].trim() }
+}
+
+/**
+ * Extracts ALL complete markdown image embeds from a message. Multiple-image
+ * messages are rare but possible (e.g. the model emits two ![alt](url) blocks
+ * in one reply); the caller renders them in a flex row.
+ */
+export function extractAllImages(
+  content: string
+): Array<{ alt: string; url: string }> {
+  if (!content) return []
+  const re = /!\[([^\]]*)\]\(([^)]+)\)/g
+  const out: Array<{ alt: string; url: string }> = []
+  let m: RegExpExecArray | null
+  while ((m = re.exec(content)) !== null) {
+    out.push({ alt: m[1] || 'generated image', url: m[2].trim() })
+  }
+  return out
+}
+
+/**
+ * Renders a markdown-image embed as an <img> with the same download +
+ * open-in-new-tab UX used by formatMessageContent's inline image render.
+ *
+ * Returns a single image wrapped in `.chat-image-wrapper`. For multiple
+ * images in one message, the caller wraps each in a flex row.
+ */
+function EmbeddedMarkdownImage({ alt, url }: { alt: string; url: string }) {
+  const downloadName =
+    (alt.replace(/[^a-z0-9]+/gi, '-').toLowerCase().slice(0, 40) || 'nino-image') +
+    '.jpg'
+
+  // Force-download: <a download> is ignored on cross-origin URLs that
+  // don't send Content-Disposition: attachment (Pollinations doesn't).
+  // Fetch as blob → create object URL → trigger save. Falls back to
+  // opening in a new tab if anything fails (CORS, network, etc.).
+  const handleDownload = async (e: React.MouseEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    try {
+      const res = await fetch(url, { mode: 'cors' })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const blob = await res.blob()
+      const blobUrl = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = blobUrl
+      a.download = downloadName
+      document.body.appendChild(a)
+      a.click()
+      document.body.removeChild(a)
+      // Release the blob URL after the browser has had time to start
+      // the download (otherwise Safari cancels the save).
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 1000)
+    } catch (err) {
+      // Fallback: open in new tab so the user at least sees the image
+      window.open(url, '_blank', 'noopener,noreferrer')
+    }
+  }
+
+  return (
+    <span
+      className="chat-image-wrapper group relative inline-block my-2 max-w-full align-top"
+      data-image-url={url}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={url}
+        alt={alt}
+        loading="lazy"
+        className="chat-image block max-w-full sm:max-w-md h-auto rounded-xl border border-slate-200/60 dark:border-white/10 shadow-sm cursor-zoom-in"
+        style={{ maxHeight: '420px', width: 'auto', objectFit: 'contain' }}
+        onClick={() => window.open(url, '_blank', 'noopener,noreferrer')}
+        onError={(e) => {
+          const target = e.currentTarget
+          const parent = target.parentElement
+          if (parent) {
+            parent.innerHTML = `<a href="${url}" target="_blank" rel="noopener noreferrer" class="text-violet-600 dark:text-violet-400 underline text-xs break-all">${alt}: ${url}</a>`
+          }
+        }}
+      />
+      {/* Floating action bar — appears on hover */}
+      <span className="chat-image-actions absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+        <a
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Open in new tab"
+          className="flex items-center justify-center w-8 h-8 rounded-full bg-black/60 hover:bg-black/80 text-white backdrop-blur-sm transition-all"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M15 3h6v6" />
+            <path d="M10 14 21 3" />
+            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+          </svg>
+        </a>
+        <button
+          type="button"
+          aria-label="Download image"
+          className="flex items-center justify-center w-8 h-8 rounded-full bg-black/60 hover:bg-black/80 text-white backdrop-blur-sm transition-all cursor-pointer"
+          onClick={handleDownload}
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="12" x2="12" y2="3" />
+          </svg>
+        </button>
+      </span>
+    </span>
+  )
 }
 
 /**

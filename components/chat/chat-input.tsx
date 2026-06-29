@@ -129,12 +129,20 @@ export function ChatInput({
   ]
 
   return (
+    // Mobile keyboard fix: the panel keeps the same bottom-padding whether
+    // focused or not. The previous `focus-within:pb-14` rule added 56px of
+    // extra room when the textarea was focused on phones, which caused the
+    // chat to visibly jump as the keyboard opened. Now that the viewport
+    // meta declares `interactive-widget=resizes-content` (Android Chrome)
+    // and the textarea runs `scrollIntoView` on focus, the keyboard resizes
+    // the visual viewport cleanly without any extra layout shift.
+    // (desktop overrides the bottom padding with the safe-area value via
+    // the sm: variant — outside mobile we still want the natural padding.)
     <div
       className="relative pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 px-3 sm:px-4
                  bg-gradient-to-t from-white via-white/95 to-white/0
                  dark:from-zinc-950 dark:via-zinc-950/95 dark:to-zinc-950/0
-                 backdrop-blur-md
-                 focus-within:pb-14 sm:focus-within:pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+                 backdrop-blur-md"
     >
       {hasSession ? (
         <form onSubmit={onSubmit} className="max-w-3xl mx-auto space-y-2.5">
@@ -256,6 +264,27 @@ export function ChatInput({
             value={input}
             onChange={(e) => onInputChange(e.target.value)}
             onKeyDown={onInputKeyDown}
+            onFocus={() => {
+              // Mobile keyboard fix: when the user taps the textarea, the
+              // on-screen keyboard slides up and the chat jumps because the
+              // visual viewport shrinks. We give the browser ~300ms to open
+              // the keyboard fully, then scroll the input back into view
+              // so it sits above the keyboard instead of under it.
+              // We guard with `window.matchMedia('(hover: none)')` so we
+              // don't fight desktop focus behavior — on desktop the
+              // viewport doesn't change and scrolling would feel weird.
+              if (typeof window === 'undefined') return
+              if (!window.matchMedia('(hover: none)').matches) return
+              const el = textareaRef.current
+              if (!el) return
+              window.setTimeout(() => {
+                try {
+                  el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+                } catch {
+                  /* older browsers may throw on scrollIntoView options */
+                }
+              }, 300)
+            }}
             placeholder="Ask Nino anything… (/ for commands)"
             disabled={streaming}
             rows={1}

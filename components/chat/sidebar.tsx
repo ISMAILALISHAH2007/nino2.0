@@ -293,9 +293,15 @@ export function SidebarSwipeHandle({ onOpen }: { onOpen: () => void }) {
     <div
       {...handlers}
       aria-hidden="true"
-      className="lg:hidden fixed top-0 bottom-0 left-0 w-6 z-40 touch-none"
-      // Don't capture clicks — purely a swipe target
-      style={{ pointerEvents: 'auto' }}
+      className="lg:hidden fixed top-0 bottom-0 left-0 w-2 z-0 touch-none"
+      // Touch-only swipe target. Sit at z-0 (below the chat-card at z-10)
+      // and shrink to 8px so the strip never overlaps the chat card on
+      // narrow phones. Previously w-6 + z-40 placed this strip above the
+      // chat card and ate clicks on the left ~16px of the input area.
+      // The swipe-gesture hook (useSwipeGesture) needs *some* element to
+      // receive onTouchStart, so we keep this 8px-wide strip — a swipe
+      // starting in those leftmost 8px still opens the drawer.
+      style={{ pointerEvents: 'auto', touchAction: 'none' }}
     />
   )
 }

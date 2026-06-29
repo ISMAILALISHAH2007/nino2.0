@@ -17,7 +17,7 @@ interface MessagesListProps {
   sentimentEmojis: Record<Sentiment, string>
   messagesContainerRef: React.RefObject<HTMLDivElement | null>
   messagesEndRef: React.RefObject<HTMLDivElement | null>
-  onScroll: () => void
+  onScrollToBottom: () => void
   onCopy: (id: string, content: string) => void
   onReadAloud: (msg: Message) => void
   onModify: (id: string, style: ModifyStyle) => void
@@ -25,7 +25,6 @@ interface MessagesListProps {
   onRestoreOriginal: (msgId: string) => void
   onPreviewArtifact: (title: string, code: string, lang: string) => void
   onSuggestionSelect: (text: string) => void
-  onScrollToBottom: () => void
   onEditAttachment?: (msgId: string, imageUrl: string) => void
   /** 0..1 fraction of TTS playback progress for the currently playing message. */
   ttsProgress?: number
@@ -38,6 +37,9 @@ interface MessagesListProps {
 /**
  * The scrolling message thread + empty state + streaming indicator.
  * Owns no state — receives everything via props and fires callbacks.
+ *
+ * Scroll events are attached by the parent via a native passive listener
+ * (see ChatPage.handleScroll) so we don't take a React `onScroll` prop here.
  *
  * Mobile polish:
  *   - p-4 on phones, p-6 on desktop (was always p-6 via sm:p-6 on parent)
@@ -56,7 +58,6 @@ export function MessagesList({
   sentimentEmojis,
   messagesContainerRef,
   messagesEndRef,
-  onScroll,
   onCopy,
   onReadAloud,
   onModify,
@@ -73,7 +74,6 @@ export function MessagesList({
   return (
     <div
       ref={messagesContainerRef}
-      onScroll={onScroll}
       className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6 scrollbar-thin messages-scroll-bg"
     >
       {messages.length === 0 ? (
@@ -81,24 +81,25 @@ export function MessagesList({
       ) : (
         <div className="space-y-6 max-w-4xl mx-auto pb-4">
           {messages.map((msg) => (
-            <MessageBubble
-              key={msg.id}
-              msg={msg}
-              playingMessageId={playingMessageId}
-              copiedMessageId={copiedMessageId}
-              activeModifyMenuId={activeModifyMenuId}
-              sentimentEmojis={sentimentEmojis}
-              onCopy={onCopy}
-              onReadAloud={onReadAloud}
-              onModify={onModify}
-              onToggleModifyMenu={onToggleModifyMenu}
-              onRestoreOriginal={onRestoreOriginal}
-              onPreviewArtifact={onPreviewArtifact}
-              onEditAttachment={onEditAttachment}
-              ttsProgress={ttsProgress}
-              ttsPaused={ttsPaused}
-              onTogglePause={onTogglePause}
-            />
+            <div key={msg.id} className="message-bubble-cv">
+              <MessageBubble
+                msg={msg}
+                playingMessageId={playingMessageId}
+                copiedMessageId={copiedMessageId}
+                activeModifyMenuId={activeModifyMenuId}
+                sentimentEmojis={sentimentEmojis}
+                onCopy={onCopy}
+                onReadAloud={onReadAloud}
+                onModify={onModify}
+                onToggleModifyMenu={onToggleModifyMenu}
+                onRestoreOriginal={onRestoreOriginal}
+                onPreviewArtifact={onPreviewArtifact}
+                onEditAttachment={onEditAttachment}
+                ttsProgress={ttsProgress}
+                ttsPaused={ttsPaused}
+                onTogglePause={onTogglePause}
+              />
+            </div>
           ))}
 
           {/* Streaming indicator — show whenever Nino is generating.
